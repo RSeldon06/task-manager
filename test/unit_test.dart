@@ -1,216 +1,465 @@
-import 'package:flutter_test/flutter_test.dart';
+﻿import 'package:flutter_test/flutter_test.dart';
 import 'package:task_manager/models/task.dart';
 import 'package:task_manager/services/task_service.dart';
 
 void main() {
-  late TaskService taskService;
-
-  setUp(() {
-    taskService = TaskService();
-  });
-
   group('Task Model — Constructor & Properties', () {
-    test('should create task with correct initial values', () {
-      final now = DateTime.now();
-      final task = Task(id: '1', title: 'Test', dueDate: now);
-      expect(task.id, '1');
-      expect(task.title, 'Test');
-    });
-    test('should assign default priority as medium', () {
-      final task = Task(id: '1', title: 'Test', dueDate: DateTime.now());
+    test('assigns correct default values when optional parameters are omitted',
+        () {
+      final task = Task(
+        id: '1',
+        title: 'Title',
+        dueDate: DateTime.now(),
+      );
+
+      expect(task.description, '');
       expect(task.priority, Priority.medium);
+      expect(task.isCompleted, false);
     });
-    test('should store dueDate correctly', () {
-      final date = DateTime(2026, 12, 31);
-      final task = Task(id: '1', title: 'T', dueDate: date);
+
+    test('stores required fields correctly', () {
+      final date = DateTime.now();
+      final task = Task(
+        id: '1',
+        title: 'Title',
+        dueDate: date,
+      );
+
+      expect(task.id, '1');
+      expect(task.title, 'Title');
       expect(task.dueDate, date);
     });
-    test('should initialize isCompleted as false', () {
-      final task = Task(id: '1', title: 'T', dueDate: DateTime.now());
-      expect(task.isCompleted, isFalse);
+
+    test('assigns priority correctly when specified', () {
+      final task = Task(
+        id: '1',
+        title: 'Title',
+        priority: Priority.high,
+        dueDate: DateTime.now(),
+      );
+
+      expect(task.priority, Priority.high);
+    });
+
+    test('stores due date exactly as provided', () {
+      final date = DateTime(2025, 1, 1);
+      final task = Task(
+        id: '1',
+        title: 'Title',
+        dueDate: date,
+      );
+
+      expect(task.dueDate, date);
     });
   });
 
   group('Task Model — copyWith()', () {
-    final task = Task(id: '1', title: 'Orig', dueDate: DateTime.now());
-    test('should update only the title', () {
-      final updated = task.copyWith(title: 'New');
-      expect(updated.title, 'New');
-      expect(updated.id, task.id);
+    test(
+        'creates a new instance with a partially updated field without modifying others',
+        () {
+      final original = Task(
+        id: '1',
+        title: 'Title',
+        description: 'Desc',
+        priority: Priority.low,
+        dueDate: DateTime.now(),
+        isCompleted: false,
+      );
+
+      final updated = original.copyWith(isCompleted: true);
+      expect(updated.id, original.id);
+      expect(updated.title, original.title);
+      expect(updated.isCompleted, true);
     });
-    test('should update all fields simultaneously', () {
-      final updated =
-          task.copyWith(title: 'N', isCompleted: true, priority: Priority.high);
-      expect(updated.isCompleted, isTrue);
+
+    test('creates a new instance completely replacing all provided fields', () {
+      final original = Task(
+        id: '1',
+        title: 'Title',
+        dueDate: DateTime.now(),
+      );
+
+      final newDate = DateTime(2030, 1, 1);
+      final updated = original.copyWith(
+        id: '2',
+        title: 'New Title',
+        description: 'New Desc',
+        priority: Priority.high,
+        dueDate: newDate,
+        isCompleted: true,
+      );
+
+      expect(updated.id, '2');
+      expect(updated.title, 'New Title');
+      expect(updated.description, 'New Desc');
       expect(updated.priority, Priority.high);
+      expect(updated.dueDate, newDate);
+      expect(updated.isCompleted, true);
     });
-    test('should keep original task unchanged', () {
-      task.copyWith(title: 'Change');
-      expect(task.title, 'Orig');
+
+    test('returns an exact copy of the original when no parameters are passed',
+        () {
+      final original = Task(
+        id: '1',
+        title: 'Title',
+        dueDate: DateTime.now(),
+      );
+
+      final copied = original.copyWith();
+      expect(copied.id, original.id);
+      expect(copied.title, original.title);
     });
   });
 
   group('Task Model — isOverdue getter', () {
-    test('returns true when task is incomplete and due date is in the past',
+    test(
+        'returns true when the task is not completed and due date is in the past',
         () {
       final task = Task(
-          id: '1',
-          title: 'O',
-          dueDate: DateTime.now().subtract(const Duration(days: 1)));
+        id: '1',
+        title: 'Title',
+        dueDate: DateTime.now().subtract(const Duration(days: 1)),
+        isCompleted: false,
+      );
+
       expect(task.isOverdue, isTrue);
     });
-    test('returns false when task is incomplete but due date is in the future',
+
+    test(
+        'returns false when the due date is in the future regardless of completion status',
         () {
       final task = Task(
-          id: '1',
-          title: 'F',
-          dueDate: DateTime.now().add(const Duration(days: 1)));
+        id: '1',
+        title: 'Title',
+        dueDate: DateTime.now().add(const Duration(days: 1)),
+        isCompleted: false,
+      );
+
       expect(task.isOverdue, isFalse);
     });
-    test('returns false when task is completed even if date is in the past',
+
+    test(
+        'returns false when the task is completed even if the due date is in the past',
         () {
       final task = Task(
-          id: '1',
-          title: 'P',
-          dueDate: DateTime.now().subtract(const Duration(days: 1)),
-          isCompleted: true);
+        id: '1',
+        title: 'Title',
+        dueDate: DateTime.now().subtract(const Duration(days: 1)),
+        isCompleted: true,
+      );
+
       expect(task.isOverdue, isFalse);
     });
   });
 
   group('Task Model — toJson() / fromJson()', () {
-    final task = Task(
+    test('recreates the identical task after full round-trip serialization',
+        () {
+      final task = Task(
         id: '1',
-        title: 'JSON',
-        dueDate: DateTime(2026),
-        priority: Priority.high);
-    test('serialization round-trip should preserve data', () {
+        title: 'Title',
+        description: 'Desc',
+        priority: Priority.high,
+        dueDate: DateTime(2025, 1, 1),
+        isCompleted: true,
+      );
+
       final json = task.toJson();
+      final recreated = Task.fromJson(json);
+
+      expect(recreated.id, task.id);
+      expect(recreated.title, task.title);
+      expect(recreated.description, task.description);
+      expect(recreated.priority, task.priority);
+      expect(recreated.dueDate, task.dueDate);
+      expect(recreated.isCompleted, task.isCompleted);
+    });
+
+    test('serializes fields to the expected json data types', () {
+      final task = Task(
+        id: '2',
+        title: 'Task 2',
+        dueDate: DateTime(2025, 1, 1),
+      );
+
+      final json = task.toJson();
+      expect(json['id'], isA<String>());
+      expect(json['title'], isA<String>());
+      expect(json['priority'], isA<int>());
+      expect(json['dueDate'], isA<String>());
+      expect(json['isCompleted'], isA<bool>());
+    });
+
+    test('maps priority index accurately between enum and int representations',
+        () {
+      final task = Task(
+        id: '3',
+        title: 'Task 3',
+        priority: Priority.low,
+        dueDate: DateTime.now(),
+      );
+
+      final json = task.toJson();
+      expect(json['priority'], Priority.low.index);
+
       final fromJson = Task.fromJson(json);
-      expect(fromJson.title, task.title);
-      expect(fromJson.priority, task.priority);
-    });
-    test('should map priority to correct index', () {
-      expect(task.toJson()['priority'], Priority.high.index);
-    });
-    test('should handle boolean completion status correctly', () {
-      final json = task.toJson();
-      expect(json['isCompleted'], isFalse);
+      expect(fromJson.priority, Priority.low);
     });
   });
 
   group('TaskService — addTask()', () {
-    test('should add task to the list successfully', () {
-      taskService.addTask(Task(id: '1', title: 'New', dueDate: DateTime.now()));
+    late TaskService taskService;
+
+    setUp(() {
+      taskService = TaskService();
+    });
+
+    test('adds the task successfully to the list when title is valid', () {
+      final task = Task(id: '1', title: 'Task 1', dueDate: DateTime.now());
+      taskService.addTask(task);
+
       expect(taskService.allTasks.length, 1);
+      expect(taskService.allTasks.first, task);
     });
-    test('should throw ArgumentError when title is empty', () {
-      final task = Task(id: '1', title: '', dueDate: DateTime.now());
+
+    test(
+        'throws ArgumentError when attempting to add a task with an empty title',
+        () {
+      final task = Task(id: '2', title: '   ', dueDate: DateTime.now());
+
       expect(() => taskService.addTask(task), throwsArgumentError);
+      expect(taskService.allTasks, isEmpty);
     });
-    test('should allow duplicate IDs according to requirements', () {
-      taskService.addTask(Task(id: '1', title: 'T1', dueDate: DateTime.now()));
-      taskService.addTask(Task(id: '1', title: 'T2', dueDate: DateTime.now()));
+
+    test('allows appending duplicate task IDs without error', () {
+      final task1 = Task(id: 'ID', title: 'Task A', dueDate: DateTime.now());
+      final task2 = Task(id: 'ID', title: 'Task B', dueDate: DateTime.now());
+
+      taskService.addTask(task1);
+      taskService.addTask(task2);
+
       expect(taskService.allTasks.length, 2);
+      expect(taskService.allTasks.map((t) => t.id), ['ID', 'ID']);
     });
   });
 
   group('TaskService — deleteTask()', () {
-    test('should remove existing task by id', () {
-      taskService.addTask(Task(id: '1', title: 'D', dueDate: DateTime.now()));
-      taskService.deleteTask('1');
-      expect(taskService.allTasks.isEmpty, isTrue);
-    });
-    test('should fail silently when deleting non-existent id', () {
-      taskService.deleteTask('999'); // Should not crash
-      expect(true, isTrue);
-    });
-  });
+    late TaskService taskService;
 
-  group('TaskService — toggleComplete()', () {
-    test('should toggle from false to true', () {
-      taskService.addTask(Task(id: '1', title: 'T', dueDate: DateTime.now()));
-      taskService.toggleComplete('1');
-      expect(taskService.allTasks.first.isCompleted, isTrue);
-    });
-    test('should toggle from true to false', () {
-      taskService.addTask(Task(
-          id: '1', title: 'T', dueDate: DateTime.now(), isCompleted: true));
-      taskService.toggleComplete('1');
-      expect(taskService.allTasks.first.isCompleted, isFalse);
-    });
-    test('should throw StateError for unknown ID', () {
-      expect(() => taskService.toggleComplete('999'), throwsStateError);
-    });
-  });
-
-  group('TaskService — getByStatus()', () {
-    test('should filter and return active tasks only', () {
-      taskService.addTask(Task(
-          id: '1', title: 'A', dueDate: DateTime.now(), isCompleted: false));
-      taskService.addTask(Task(
-          id: '2', title: 'C', dueDate: DateTime.now(), isCompleted: true));
-      expect(taskService.getByStatus(completed: false).length, 1);
-    });
-    test('should filter and return completed tasks only', () {
-      taskService.addTask(Task(
-          id: '1', title: 'A', dueDate: DateTime.now(), isCompleted: false));
-      taskService.addTask(Task(
-          id: '2', title: 'C', dueDate: DateTime.now(), isCompleted: true));
-      expect(taskService.getByStatus(completed: true).length, 1);
-    });
-  });
-
-  group('TaskService — sortByPriority()', () {
-    test('should place HIGH priority at the top', () {
-      taskService.addTask(Task(
-          id: '1',
-          title: 'L',
-          dueDate: DateTime.now(),
-          priority: Priority.low));
-      taskService.addTask(Task(
-          id: '2',
-          title: 'H',
-          dueDate: DateTime.now(),
-          priority: Priority.high));
-      expect(taskService.allTasks.first.priority, Priority.high);
-    });
-    test('original logic should remain consistent in service', () {
-      expect(taskService.allTasks, isA<List<Task>>());
-    });
-  });
-
-  group('TaskService — sortByDueDate()', () {
-    test('should place earliest due date first', () {
-      taskService.addTask(Task(
-          id: '1',
-          title: 'Late',
-          dueDate: DateTime.now().add(const Duration(days: 5))));
+    setUp(() {
+      taskService = TaskService();
       taskService
-          .addTask(Task(id: '2', title: 'Soon', dueDate: DateTime.now()));
-      expect(taskService.allTasks.first.title, 'Soon');
+          .addTask(Task(id: '1', title: 'Task 1', dueDate: DateTime.now()));
+      taskService
+          .addTask(Task(id: '2', title: 'Task 2', dueDate: DateTime.now()));
     });
-    test('sorting should not remove any tasks', () {
+
+    test('successfully removes a task when its ID matches an existing one', () {
+      taskService.deleteTask('1');
+
+      expect(taskService.allTasks.length, 1);
+      expect(taskService.allTasks.first.id, '2');
+    });
+
+    test(
+        'fails silently causing no change when attempting to delete a non-existent task ID',
+        () {
+      taskService.deleteTask('999');
+
       expect(taskService.allTasks.length, 2);
     });
   });
 
-  group('TaskService — statistics getter', () {
-    test('should return all zeros for empty map', () {
-      expect(taskService.statistics['total'], 0);
-    });
-    test('should count mixed tasks correctly', () {
+  group('TaskService — toggleComplete()', () {
+    late TaskService taskService;
+
+    setUp(() {
+      taskService = TaskService();
       taskService.addTask(Task(
-          id: '1', title: 'C', dueDate: DateTime.now(), isCompleted: true));
-      taskService.addTask(Task(id: '2', title: 'A', dueDate: DateTime.now()));
-      expect(taskService.statistics['completed'], 1);
+        id: '1',
+        title: 'Task',
+        dueDate: DateTime.now(),
+        isCompleted: false,
+      ));
     });
-    test('should calculate overdue count accurately', () {
+
+    test('changes task isCompleted from false to true when toggled first time',
+        () {
+      taskService.toggleComplete('1');
+      expect(taskService.allTasks.first.isCompleted, isTrue);
+    });
+
+    test(
+        'changes task isCompleted from true back to false when toggled sequentially',
+        () {
+      taskService.toggleComplete('1');
+      taskService.toggleComplete('1');
+      expect(taskService.allTasks.first.isCompleted, isFalse);
+    });
+
+    test('throws StateError when called with a task ID that does not exist',
+        () {
+      expect(() => taskService.toggleComplete('unknown_id'), throwsStateError);
+    });
+  });
+
+  group('TaskService — getByStatus()', () {
+    late TaskService taskService;
+
+    setUp(() {
+      taskService = TaskService();
+      taskService.addTask(Task(
+          id: '1', title: 'A', dueDate: DateTime.now(), isCompleted: false));
+      taskService.addTask(Task(
+          id: '2', title: 'B', dueDate: DateTime.now(), isCompleted: true));
+      taskService.addTask(Task(
+          id: '3', title: 'C', dueDate: DateTime.now(), isCompleted: false));
+    });
+
+    test(
+        'returns only tasks with active status when filtering completed == false',
+        () {
+      final active = taskService.getByStatus(completed: false);
+      expect(active.length, 2);
+      expect(active.every((t) => !t.isCompleted), isTrue);
+    });
+
+    test(
+        'returns only tasks with completed status when filtering completed == true',
+        () {
+      final completed = taskService.getByStatus(completed: true);
+      expect(completed.length, 1);
+      expect(completed.first.id, '2');
+    });
+  });
+
+  group('TaskService — sortByPriority()', () {
+    late TaskService taskService;
+
+    setUp(() {
+      taskService = TaskService();
       taskService.addTask(Task(
           id: '1',
-          title: 'L',
+          title: 'Low',
+          priority: Priority.low,
+          dueDate: DateTime.now()));
+      taskService.addTask(Task(
+          id: '2',
+          title: 'High',
+          priority: Priority.high,
+          dueDate: DateTime.now()));
+      taskService.addTask(Task(
+          id: '3',
+          title: 'Medium',
+          priority: Priority.medium,
+          dueDate: DateTime.now()));
+    });
+
+    test('returns list ordered with high priority elements first', () {
+      final sorted = taskService.sortByPriority();
+      expect(sorted[0].priority, Priority.high);
+      expect(sorted[1].priority, Priority.medium);
+      expect(sorted[2].priority, Priority.low);
+    });
+
+    test('does not modify the original underlying list layout', () {
+      final originalList = List.from(taskService.allTasks);
+      taskService.sortByPriority();
+      expect(taskService.allTasks, equals(originalList));
+    });
+  });
+
+  group('TaskService — sortByDueDate()', () {
+    late TaskService taskService;
+    final now = DateTime.now();
+
+    setUp(() {
+      taskService = TaskService();
+      taskService.addTask(
+          Task(id: '1', title: 'A', dueDate: now.add(const Duration(days: 2))));
+      taskService.addTask(Task(id: '2', title: 'B', dueDate: now));
+      taskService.addTask(
+          Task(id: '3', title: 'C', dueDate: now.add(const Duration(days: 1))));
+    });
+
+    test('returns list ordered with earliest due dates first', () {
+      final sorted = taskService.sortByDueDate();
+      expect(sorted[0].id, '2');
+      expect(sorted[1].id, '3');
+      expect(sorted[2].id, '1');
+    });
+
+    test('does not alter the original list of tasks', () {
+      final originalOrder = List.from(taskService.allTasks);
+      taskService.sortByDueDate();
+      expect(taskService.allTasks, equals(originalOrder));
+    });
+  });
+
+  group('TaskService — statistics getter', () {
+    late TaskService taskService;
+
+    setUp(() {
+      taskService = TaskService();
+    });
+
+    test('returns correct 0 values in the map when no tasks exist', () {
+      final stats = taskService.statistics;
+      expect(stats['total'], 0);
+      expect(stats['completed'], 0);
+      expect(stats['overdue'], 0);
+    });
+
+    test('correctly tallies mixed populations of tasks across all states', () {
+      taskService.addTask(Task(
+          id: '1',
+          title: 'A',
+          isCompleted: true,
+          dueDate: DateTime.now().subtract(const Duration(days: 2))));
+      taskService.addTask(Task(
+          id: '2',
+          title: 'B',
+          isCompleted: false,
+          dueDate: DateTime.now().add(const Duration(days: 1))));
+      taskService.addTask(Task(
+          id: '3',
+          title: 'C',
+          isCompleted: false,
+          dueDate:
+              DateTime.now().subtract(const Duration(days: 1)))); // overdue
+
+      final stats = taskService.statistics;
+      expect(stats['total'], 3);
+      expect(stats['completed'], 1);
+      expect(stats['overdue'], 1);
+    });
+
+    test(
+        'accurately counts overdue even among edge cases with partial completions',
+        () {
+      taskService.addTask(Task(
+          id: '1',
+          title: 'A',
+          isCompleted: true,
+          dueDate: DateTime.now().subtract(const Duration(days: 5))));
+      taskService.addTask(Task(
+          id: '2',
+          title: 'B',
+          isCompleted: false,
+          dueDate: DateTime.now().add(const Duration(days: 5))));
+      taskService.addTask(Task(
+          id: '3',
+          title: 'C',
+          isCompleted: false,
+          dueDate: DateTime.now().subtract(const Duration(days: 2))));
+      taskService.addTask(Task(
+          id: '4',
+          title: 'D',
+          isCompleted: false,
           dueDate: DateTime.now().subtract(const Duration(days: 1))));
-      expect(taskService.statistics['overdue'], 1);
+
+      final stats = taskService.statistics;
+      expect(stats['overdue'], 2);
     });
   });
 }
